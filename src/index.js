@@ -1,18 +1,21 @@
-// index.js — Worker entry. Validates schedule.json and tab-items.json at
-// module load so a bad file fails the deploy, not a check-in.
+// index.js — Worker entry. Validates schedule.json, tab-items.json and
+// shop-items.json at module load so a bad file fails the deploy, not a
+// check-in.
 
 import scheduleJson from '../schedule.json';
 import tabItemsJson from '../tab-items.json';
+import shopItemsJson from '../shop-items.json';
 import { validateSchedule } from './schedule.js';
-import { validateTabItems } from './tab.js';
+import { validateTabItems, validateShopItems } from './tab.js';
 import { createApp, defaultDeps } from './app.js';
 import { jobsForCron, isTabStartTick } from './cron.js';
 import { tabConfig } from './tab.js';
 
 const schedule = validateSchedule(scheduleJson);
 const tabItems = validateTabItems(tabItemsJson);
+const shopItems = validateShopItems(shopItemsJson);
 const deps = defaultDeps();
-const app = createApp(schedule, deps, { tabItems });
+const app = createApp(schedule, deps, { tabItems, shopItems });
 
 export default {
   fetch(request, env, ctx) {

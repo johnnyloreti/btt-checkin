@@ -288,6 +288,7 @@ Vars in `wrangler.toml`:
 - `KIOSK_BACKDATE_DAYS = "3"` and `STAFF_BACKDATE_DAYS = "30"` (§3 backdating, whole days)
 - `ROLLUP_BATCH = "20"` (§6: contacts pushed to GHL per cron tick, capped at 40)
 - `TAB_ITEMS`, `TAB_PROGRAMS`, `TAB_MIN_CENTS`, `TAB_MAX_ROLL_DAYS`, `TAB_AUTO_HOUR` (§15.3 drink tab; empty `TAB_ITEMS` turns it off, empty `TAB_AUTO_HOUR` makes charging button-only)
+- `SHOP_ITEMS = "gi,rashguard,shorts"` and `SHOP_STOCK = "ghl"` (§15.14 gear on the tab; empty `SHOP_ITEMS` turns the shop off, `SHOP_STOCK = "off"` shows every size without reading GHL)
 - `BELTS_KIDS`, `BELTS_ADULT` (§15.4 belt lists; both blank turns belts off) and `AWAY_DAYS` (§15.5; "0" turns the Away tab off)
 - `KIDS_STRIPES = "ibjjf-monthly"` (§15.12: kids' stripes are the eleven coloured monthly degrees; "plain" turns that off)
 - `PROGRESS_PAGE`, `PROGRESS_FIELD` (§15.7; "off" removes the page, a blank field leaves staff with Copy link only) and `LESSON_NOTES` (§15.8; "off" hides lesson notes)
@@ -379,7 +380,7 @@ First real use: check yourself in from the iPad, then open `/staff` and confirm 
 
 ## §13 Non-goals for V1
 
-Payment and billing state (lifted for the drink tab only, §15.3, 2026-09-25; class billing, dues and refunds stay out), waivers (the waiver prompt in §15 is the one exception, approved for V2 on 2026-09-07), class booking, reservations, QR codes, key tags, wallet passes, belt tracking, promotions, family accounts, member portal, push notifications, native apps, GHL Custom Objects, reading GHL calendars, any write to GHL other than the five rollup fields, anything that touches `btt-ops`.
+Payment and billing state (lifted for the drink tab, §15.3, 2026-09-25, and gear on the same tab, §15.14, 2026-12-08; class billing, dues and refunds stay out), waivers (the waiver prompt in §15 is the one exception, approved for V2 on 2026-09-07), class booking, reservations, QR codes, key tags, wallet passes, belt tracking, promotions, family accounts, member portal, push notifications, native apps, GHL Custom Objects, reading GHL calendars, any write to GHL other than the five rollup fields, anything that touches `btt-ops`.
 
 ---
 
@@ -660,6 +661,7 @@ Each step writes its result to the `closeout_payers` row before the next step ru
 | POST | `/invoices/schedule` | create the tab invoice |
 | POST | `/invoices/schedule/{id}/schedule` | auto-pay on the saved card |
 | GET | `/invoices/`, `/invoices/{id}` | charge status |
+| GET | `/products/{id}/price` | gear stock per size (§15.14, 2026-12-08) |
 
 No refunds, no voids, no deletes, no other write. `test/write-scanner.test.js` enforces exactly this table.
 
@@ -689,7 +691,7 @@ No refunds, no voids, no deletes, no other write. `test/write-scanner.test.js` e
 #### Later phases (do not build yet; build Phase 1 so these slot in)
 
 - **Phase 1b, kids billed to a parent.** The waiver half is built (2026-09-29, §15.1): the roster sync already reads and stores `payer_contact_id`. The billing half below is not built. The roster sync reads a contact custom field `payer_contact_id` on each kid (the btt-ops side creates and fills it). A kid with a payer sees the drink row; the PIN pad asks for the **parent's** PIN; the purchase is recorded with `buyer` = kid and `payer` = parent. A kid with no `payer_contact_id` never sees the drink row. The 14-year-old in the adult class becomes eligible here, billed to the parent. The waiver nudge (§15.1) should also go to the payer here.
-- **Phase 2, merchandise.** A "Shop" button on the kiosk home screen. Items come from a GHL product collection rather than `tab-items.json`, including variants (sizes) and stock. A parent who has already checked a kid in picks an item and size, enters their PIN, and it goes on the same tab. Keep item handling data-driven so Phase 2 swaps the source, not the flow.
+- **Phase 2, merchandise. Built 2026-12-08 as §15.14**, adults only and from a committed file with live stock rather than a collection; the text below is the original plan. A "Shop" button on the kiosk home screen. Items come from a GHL product collection rather than `tab-items.json`, including variants (sizes) and stock. A parent who has already checked a kid in picks an item and size, enters their PIN, and it goes on the same tab. Keep item handling data-driven so Phase 2 swaps the source, not the flow.
 
 ### 15.4 Belt tracking (approved 2026-11-19)
 
@@ -865,3 +867,30 @@ Johnny asked whether members can see training history for all members, "for exam
 **Config:** `LEADERBOARD = "on"` (`"off"` removes it and quiets `/health`), `LEADERBOARD_SIZE = "3"` (up to 10; the podium draws the first three), `LEADERBOARD_HIDE_TAG`. `GET /api/progress` carries `boards`; if the board cannot be read the page still loads without it. `src/board.js`, `test/board.test.js`.
 
 **Not built.** No all-time board (it is won by whoever joined first), no board on the kiosk or the staff page, no prize or message when the month ends.
+
+### 15.14 Gear on the tab (approved 2026-12-08)
+
+Johnny: "Can members buy products in this build yet? if not, let's enable that now." They could buy drinks only. This is §15.3 Phase 2, built on the drink tab so nothing about paying changes: same PIN, same lockouts, same staff review, same close-out and invoice.
+
+**What is for sale.** `shop-items.json` at repo root, committed, validated at startup like `tab-items.json`. One entry per product, one row per size, each size with its own GHL price id and amount. The ids were read from the live account through the HighLevel connector on 2026-12-08:
+- **BTT Gi** (`6a989969db4eafc54f4117c9`): kids C00000 to C3 at $139, adult A0 to A5 including the H and L sizes at $159, 20 sizes.
+- **BTT Rash Guard** (`6a92fafd78ac704c78816412`): YS to YXL and XS to XXL, $45, except L at $49 as GHL has it. That one price may be a typo in GHL; Johnny to confirm.
+- **BTT Youth Shorts** (`6afe20e706bcfd16a26136a6`): M, L, XL, $45.
+
+Claude chose these three because they are the GHL products marked available in store that have sizes. The `hoodie` product was left out: not in the store, no sizes, one $54 price. Adding a product means adding it to `shop-items.json` with ids read from GHL (§0.2) and to `SHOP_ITEMS`.
+
+**Each size is an item on the tab**, keyed `<product>-<size>` (`gi-a2h`), labelled `<product label> <size>` ("BTT Gi A2H"). A purchase row, the staff tab screens and the invoice line all read it exactly as a drink. No migration. Item labels are now looked up in JavaScript rather than a SQL `CASE`, because two bound parameters per size would near D1's limit of 100 per query.
+
+**Kiosk.** Under "Just a drink? Buy one here" on the home screen, "Shop BTT gear" (only while `/api/tab/available` says `shop: true`). It works like drink mode: search, tap a tile, "Hi <First>", then "Pick an item" (each product with its price, or "from $139"), then "<Product>: pick a size" with a sold-out size greyed and not tappable, an "All items" link back, then the PIN pad ("BTT Gi A2H, $159"), then "Added to your tab. BTT Gi A2H, $159." Online only, never queued. No PIN yet: the products show with the gold panel, headed "Put purchases on your tab". Not eligible: "Purchases on the tab are for adult members. Ask at the desk." Sold out between the screen and the PIN: "That size just sold out. Ask at the desk." Failure: "That didn't go through. Ask at the desk." Gear is not offered on the check-in success screen.
+
+**Who can buy:** exactly who can buy drinks (§15.3 Phase 1): adults, no kids program, no no-card flag. A training parent can buy a kids size for their child on their own tab. A parent who does not train is not on the roster and cannot use the kiosk; kids billed to a parent wait for Phase 1b. Claude's default, not Johnny's word; he can widen it.
+
+**Stock, read live.** GHL tracks stock per size (`trackInventory`, `availableQuantity`, `allowOutOfStockPurchases` on each price). `GET /products/{id}/price`, one call per product, cached five minutes for the shop screen and one minute before a purchase. A size is sold out when GHL tracks it, does not allow selling past zero, and has nothing left once the kiosk's own sales since that price was last changed in GHL (`updatedAt`) are taken off. Whether a tab invoice lowers GHL's count is **not verified**; the subtraction covers it either way and errs towards "sold out". A voided sale gives the size back. **A read that fails shows every size**, and `/health` says `shop.stock: "unreadable: …"`. Needs `products/prices.readonly` on the `BTT Check-In` integration, Johnny's to add; until then every size shows.
+
+**Charging.** A gi crosses `TAB_MIN_CENTS` on its own, so it is charged at the next `TAB_AUTO_HOUR` close-out, 8 PM that day, with the drinks on the same invoice. A wrong size or a change of mind: staff void the line on the Tab screen before 8 PM, or Charged at POS after.
+
+**Routes:** `GET /api/shop` (public, rate-limited; products, prices and sold-out flags, no GHL ids, nothing about a member). `GET /api/tab/available` adds `shop`. `POST /api/tab/purchase` takes a size key and answers 409 `sold_out` after the PIN when the size is gone. `/health` carries `shop: { products, error, stock }`; a `SHOP_ITEMS` typo leaves the drinks working, shuts the shop and shows on `/health`.
+
+`src/shop.js`, `test/shop.test.js`, the shop steps in `test/browser/kiosk.mjs`.
+
+**Not built.** No staff "sell an item" button (staff use the GHL POS as before), no product images, no stock written back to GHL, no kids billed to a parent, no gear on the check-in success screen.

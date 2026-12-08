@@ -2,7 +2,7 @@
 // flag, and what the staff page reads. The close-out lives in closeout.js
 // (step 6, gated on the $0.50 test).
 
-import { formatCents } from './tab.js';
+import { formatCents, itemLabel } from './tab.js';
 
 /** True when the payer's last close-out found no usable card (tab_flags). */
 export async function hasNoCardFlag(env, contactId) {
@@ -21,7 +21,8 @@ export async function clearNoCardFlag(env, contactId) {
  * checked by the caller. Returns what the kiosk shows.
  */
 export async function recordPurchase(env, cfg, { buyerId, payerId, itemKey, method, now }) {
-  const item = cfg.items.find((i) => i.key === String(itemKey || '').toLowerCase());
+  const list = cfg.catalog || cfg.items;
+  const item = list.find((i) => i.key === String(itemKey || '').toLowerCase());
   if (!item) return { ok: false, reason: 'unknown_item' };
   const r = await env.DB.prepare(
     `INSERT INTO purchases (buyer_contact_id, payer_contact_id, item_key, product_id, price_id, unit_amount_cents, qty, purchased_at, method, status)
@@ -39,40 +40,34 @@ export async function recordPurchase(env, cfg, { buyerId, payerId, itemKey, meth
   };
 }
 
-const rowOut = (r) => ({
+const rowOut = (cfg) => (r) => ({
   purchaseId: r.id,
   buyerId: r.buyer_contact_id,
   payerId: r.payer_contact_id,
   first: r.first_name || '(unknown)',
   last: r.last_name || '',
   item: r.item_key,
-  label: r.label || r.item_key,
+  label: itemLabel(cfg, r.item_key),
   amountCents: Number(r.unit_amount_cents) * Number(r.qty || 1),
   purchasedAt: r.purchased_at,
   method: r.method,
   status: r.status,
 });
 
-function labelCase(cfg) {
-  // Items may have left tab-items.json since a purchase was made; fall back to the key.
-  if (!cfg || !cfg.items.length) return "item_key AS label";
-  const whens = cfg.items.map(() => 'WHEN ? THEN ?').join(' ');
-  return `CASE item_key ${whens} ELSE item_key END AS label`;
-}
-function labelBinds(cfg) {
-  return cfg && cfg.items.length ? cfg.items.flatMap((i) => [i.key, i.label]) : [];
-}
+// Labels are looked up in JavaScript, not with a SQL CASE: with gear on the
+// tab (§15.14) a CASE would bind two parameters per size, and D1 allows 100
+// per query. An item that has left the files since it was bought keeps its key.
 
 /** Every purchase on a local date, newest first. dayStart/dayEnd are ISO UTC bounds. */
 export async function purchasesBetween(env, cfg, fromIso, toIso) {
   const { results } = await env.DB.prepare(
     `SELECT p.id, p.buyer_contact_id, p.payer_contact_id, p.item_key, p.unit_amount_cents, p.qty, p.purchased_at, p.method, p.status,
-            m.first_name, m.last_name, ${labelCase(cfg)}
+            m.first_name, m.last_name
        FROM purchases p LEFT JOIN members m ON m.ghl_contact_id = p.buyer_contact_id
       WHERE p.purchased_at >= ? AND p.purchased_at < ?
       ORDER BY p.purchased_at DESC, p.id DESC`,
-  ).bind(...labelBinds(cfg), fromIso, toIso).all();
-  return results.map(rowOut);
+  ).bind(fromIso, toIso).all();
+  return results.map(rowOut(cfg));
 }
 
 /** Void: soft delete. Only an open purchase can be voided; an invoiced one is money already. */
@@ -87,13 +82,13 @@ export async function voidPurchase(env, purchaseId) {
 export async function memberTab(env, cfg, contactId, { limit = 30 } = {}) {
   const { results } = await env.DB.prepare(
     `SELECT p.id, p.buyer_contact_id, p.payer_contact_id, p.item_key, p.unit_amount_cents, p.qty, p.purchased_at, p.method, p.status,
-            m.first_name, m.last_name, ${labelCase(cfg)}
+            m.first_name, m.last_name
        FROM purchases p LEFT JOIN members m ON m.ghl_contact_id = p.buyer_contact_id
       WHERE p.payer_contact_id = ?
       ORDER BY p.purchased_at DESC, p.id DESC
       LIMIT ?`,
-  ).bind(...labelBinds(cfg), contactId, limit).all();
-  const rows = results.map(rowOut);
+  ).bind(contactId, limit).all();
+  const rows = results.map(rowOut(cfg));
   const open = rows.filter((r) => r.status === 'open');
   return {
     open,

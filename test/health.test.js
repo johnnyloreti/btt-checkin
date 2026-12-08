@@ -50,6 +50,7 @@ test('/health reports counts and last roster sync', async () => {
     schemaCurrent: true,
     schedulePresent: true,
     tab: { enabled: false, schema: false, error: null },
+    shop: { products: 0, error: null, stock: 'off' },
   });
 });
 

@@ -9,7 +9,7 @@
 // GHL calls arrive through `ghl`, an object of the functions in ghl.js, so
 // tests run against fixtures and the write scanner still sees every path.
 
-import { formatCents } from './tab.js';
+import { formatCents, itemLabel } from './tab.js';
 import { localParts, localDayBounds, pad } from './time.js';
 import { shiftDate } from './classes.js';
 import { sha256Hex } from './pin.js';
@@ -52,21 +52,20 @@ export function chargeDecision(lines, cfg, now) {
 
 /** Every payer with open lines, grouped, with the charge/roll decision. */
 export async function reviewPayers(env, cfg, now) {
-  const whens = cfg.items.map(() => 'WHEN ? THEN ?').join(' ');
-  const labelSql = cfg.items.length ? `CASE p.item_key ${whens} ELSE p.item_key END` : 'p.item_key';
-  const binds = cfg.items.flatMap((i) => [i.key, i.label]);
+  // Labels in JavaScript: a SQL CASE would bind two parameters per item, and
+  // with gear on the tab (§15.14) that nears D1's 100 per query.
   const { results } = await env.DB.prepare(
-    `SELECT p.id, p.payer_contact_id, p.buyer_contact_id, p.item_key, ${labelSql} AS label, p.unit_amount_cents, p.qty, p.purchased_at, p.method,
+    `SELECT p.id, p.payer_contact_id, p.buyer_contact_id, p.item_key, p.unit_amount_cents, p.qty, p.purchased_at, p.method,
             m.first_name, m.last_name
        FROM purchases p LEFT JOIN members m ON m.ghl_contact_id = p.payer_contact_id
       WHERE p.status = 'open'
       ORDER BY p.payer_contact_id, p.purchased_at`,
-  ).bind(...binds).all();
+  ).all();
   const byPayer = new Map();
   for (const r of results) {
     if (!byPayer.has(r.payer_contact_id)) byPayer.set(r.payer_contact_id, { payerId: r.payer_contact_id, first: r.first_name || '(unknown)', last: r.last_name || '', lines: [] });
     byPayer.get(r.payer_contact_id).lines.push({
-      purchaseId: r.id, item: r.item_key, label: r.label, amountCents: Number(r.unit_amount_cents) * Number(r.qty || 1),
+      purchaseId: r.id, item: r.item_key, label: itemLabel(cfg, r.item_key), amountCents: Number(r.unit_amount_cents) * Number(r.qty || 1),
       purchasedAt: r.purchased_at, method: r.method,
     });
   }
@@ -323,7 +322,7 @@ async function openLines(env, cfg, payerId) {
   const { results } = await env.DB.prepare(
     "SELECT item_key, product_id, price_id, unit_amount_cents, qty FROM purchases WHERE payer_contact_id = ? AND status = 'open' ORDER BY purchased_at",
   ).bind(payerId).all();
-  const label = (k) => (cfg.items.find((i) => i.key === k) || {}).label || k;
+  const label = (k) => itemLabel(cfg, k);
   // One line per item key, quantities summed, so the invoice reads "Water x3".
   const merged = new Map();
   for (const r of results) {

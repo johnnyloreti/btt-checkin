@@ -209,3 +209,15 @@ export async function ghlGetInvoice(env, invoiceId, fetchImpl = fetch) {
   const data = await ghlRequest(env, 'GET', `/invoices/${encodeURIComponent(invoiceId)}`, { params: loc(env), fetchImpl });
   return unwrap(data);
 }
+
+/**
+ * A product's prices with their stock (§15.14), read so the kiosk shop can
+ * hide a size that is gone. Scope products/prices.readonly. Shape read from
+ * the live account through the HighLevel connector on 2026-12-08: { prices:
+ * [{ _id, amount, trackInventory, availableQuantity, allowOutOfStockPurchases,
+ * updatedAt }], total }. A read only; nothing in the shop writes to products.
+ */
+export async function ghlListPrices(env, productId, fetchImpl = fetch) {
+  const data = await ghlRequest(env, 'GET', `/products/${encodeURIComponent(productId)}/price`, { params: { locationId: env.GHL_LOCATION_ID, limit: '100', offset: '0' }, fetchImpl });
+  return list(data, 'prices', 'data');
+}

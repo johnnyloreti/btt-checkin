@@ -81,6 +81,14 @@
   .success.drink-only .hello { display: block; }
   .success.drink-only .check, .success.drink-only h2, .success.drink-only #success-class, .success.drink-only #success-count, .success.drink-only .waiver { display: none; }
   .drink-entry { font-size: 22px; padding: 16px; margin-top: 22px; max-width: 520px; }
+  .drink-entry + .drink-entry { margin-top: 12px; }
+  /* Gear (section 15.14): products, then a grid of sizes. */
+  .drinks.sizes .drink { flex: 0 1 calc(25% - 11px); padding: 14px 6px; }
+  .drinks.sizes .drink .n { font-size: 22px; }
+  .drinks.sizes .drink .p { font-size: 16px; }
+  .drink:disabled { opacity: 0.35; cursor: default; }
+  .drink:disabled .p { color: var(--muted); }
+  .shop-back { margin-top: 16px; }
   /* Skips the rest of the success timer when there is a line. The timer itself is unchanged. */
   .success .done { font-size: 24px; padding: 18px; margin: 28px auto 0; max-width: 520px; display: block; }
   .pad { position: fixed; inset: 0; background: rgba(9, 9, 10, 0.96); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 5; padding: 24px; }
@@ -116,6 +124,7 @@
   <div id="tiles" class="tiles" role="list"></div>
   <p id="hint" class="hint"></p>
   <button id="drink-mode" class="btn secondary drink-entry" type="button" hidden>Just a drink? Buy one here</button>
+  <button id="shop-mode" class="btn secondary drink-entry" type="button" hidden>Shop BTT gear</button>
   <button id="drink-exit" class="back" type="button" hidden>Back to check in</button>
 </section>
 
@@ -184,8 +193,9 @@
   let selected = null;
   let idleTimer = null;
   let successTimer = null;
-  let drinkMode = false;     // home screen is in "buy a drink" mode
+  let homeMode = 'checkin';  // the home screen: 'checkin', 'drink' (buy a drink) or 'shop' (buy gear)
   let tabAvailable = false;  // the server says the drink tab is on
+  let shopAvailable = false; // and that there is gear to sell (section 15.14)
 
   // ---------- storage helpers (never throw) ----------
   function load(key, fallback) {
@@ -204,16 +214,17 @@
     clearTimeout(successTimer);
     closePad();
     successMember = null;
+    shopping = false;
     selected = null;
-    setDrinkMode(false);
+    setHomeMode('checkin');
     show('home');
   }
-  // Check in, or just buy a drink. Same search either way.
-  function setDrinkMode(on) {
-    drinkMode = on;
-    $('home-title').textContent = on ? 'Buy a drink' : 'Check in';
-    $('drink-mode').hidden = on || !tabAvailable;
-    $('drink-exit').hidden = !on;
+  // Check in, just buy a drink, or shop for gear. Same search every way.
+  function setHomeMode(mode) {
+    homeMode = mode;
+    $('home-title').textContent = { checkin: 'Check in', drink: 'Buy a drink', shop: 'Shop BTT gear' }[mode];
+    showEntries();
+    $('drink-exit').hidden = mode === 'checkin';
     input.value = '';
     tiles.innerHTML = '';
     hint.textContent = '';
@@ -221,11 +232,17 @@
   async function refreshTabAvailable() {
     try {
       const res = await fetch('/api/tab/available', { cache: 'no-store' });
-      tabAvailable = res.ok && (await res.json()).enabled === true;
+      const body = res.ok ? await res.json() : {};
+      tabAvailable = body.enabled === true;
+      shopAvailable = tabAvailable && body.shop === true;
     } catch {
       /* keep the last answer */
     }
-    $('drink-mode').hidden = drinkMode || !tabAvailable;
+    showEntries();
+  }
+  function showEntries() {
+    $('drink-mode').hidden = homeMode !== 'checkin' || !tabAvailable;
+    $('shop-mode').hidden = homeMode !== 'checkin' || !shopAvailable;
   }
   let lastTouch = Date.now();
   function bumpIdle() {
@@ -304,7 +321,7 @@
       program.className = 'program';
       program.textContent = m.program || '';
       b.append(name, program);
-      b.addEventListener('click', () => (drinkMode ? pickDrink(m) : pick(m)));
+      b.addEventListener('click', () => (homeMode === 'drink' ? pickDrink(m) : homeMode === 'shop' ? pickShop(m) : pick(m)));
       tiles.appendChild(b);
     }
   }
@@ -376,8 +393,9 @@
   }
   $('back').addEventListener('click', goHome);
   $('success-home').addEventListener('click', goHome);
-  $('drink-mode').addEventListener('click', () => { setDrinkMode(true); input.focus(); });
-  $('drink-exit').addEventListener('click', () => { setDrinkMode(false); input.focus(); });
+  $('drink-mode').addEventListener('click', () => { setHomeMode('drink'); input.focus(); });
+  $('shop-mode').addEventListener('click', () => { setHomeMode('shop'); input.focus(); });
+  $('drink-exit').addEventListener('click', () => { setHomeMode('checkin'); input.focus(); });
 
   // ---------- submit ----------
   let submitting = false;
@@ -439,6 +457,8 @@
   function renderTab(tab) {
     const box = $('tab');
     $('drinks').innerHTML = '';
+    $('drinks').classList.remove('sizes');
+    $('tab-ask').textContent = 'Thirsty?';
     $('tab-setup').innerHTML = '';
     $('tab-msg').textContent = '';
     box.classList.toggle('active', Boolean(tab));
@@ -466,7 +486,7 @@
       $('drinks').appendChild(b);
     }
   }
-  function renderSetup() {
+  function renderSetup(headText = 'Put drinks on your tab') {
     const box = $('tab-setup');
     box.innerHTML = '';
     const panel = document.createElement('div');
@@ -474,7 +494,7 @@
     panel.id = 'pin-panel';
     const head = document.createElement('p');
     head.className = 'pin-head';
-    head.textContent = 'Put drinks on your tab';
+    head.textContent = headText;
     const line = document.createElement('p');
     line.className = 'pin-line';
     line.textContent = "Set up a purchase PIN once. We'll text you a link.";
@@ -545,6 +565,85 @@
     }
     $('tab-msg').textContent = res && res.ok ? 'Drinks on the tab are for adult members. Ask at the desk.' : "That didn't go through. Ask at the desk.";
   }
+  // Gear (section 15.14). Same as a drink without checking in: who may buy
+  // comes from /api/tab/status, the products from /api/shop. Online only.
+  let shopping = false;
+  async function pickShop(member) {
+    successMember = member;
+    shopping = true;
+    screens.success.classList.add('drink-only');
+    $('drink-hello').textContent = `Hi ${member.first || displayName(member)}`;
+    $('waiver').classList.remove('active');
+    renderTab(null);
+    $('tab').classList.add('active');
+    $('tab-ask').style.display = 'none';
+    $('tab-note').style.display = 'none';
+    $('tab-msg').textContent = 'One moment';
+    show('success');
+    holdSuccess(DRINK_ONLY_MS);
+    let status = null;
+    let shop = null;
+    try {
+      const shopRes = fetch('/api/shop', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      [status, shop] = await Promise.all([fetchJson('/api/tab/status', { contactId: member.id }), shopRes]);
+    } catch {
+      status = null;
+    }
+    if (successMember !== member) return; // gone home meanwhile
+    $('tab').classList.add('active');
+    if (!status || !status.ok || !shop || !shop.enabled) { $('tab-msg').textContent = "That didn't go through. Ask at the desk."; return; }
+    if (!status.body.tab) { $('tab-msg').textContent = 'Purchases on the tab are for adult members. Ask at the desk.'; return; }
+    if (status.body.tab.locked) { $('tab-msg').textContent = LOCKED_COPY; return; }
+    renderProducts(status.body.tab, shop.products);
+  }
+  function shopButton(name, price, onTap, disabled = false) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'drink';
+    b.disabled = disabled;
+    const n = document.createElement('div');
+    n.className = 'n';
+    n.textContent = name;
+    const p = document.createElement('div');
+    p.className = 'p';
+    p.textContent = price;
+    b.append(n, p);
+    if (!disabled) b.addEventListener('click', onTap);
+    return b;
+  }
+  function renderProducts(tab, products) {
+    const list = $('drinks');
+    list.innerHTML = '';
+    list.classList.remove('sizes');
+    $('tab-setup').innerHTML = '';
+    $('tab-msg').textContent = '';
+    $('tab-ask').textContent = 'Pick an item';
+    $('tab-ask').style.display = '';
+    $('tab-note').style.display = '';
+    if (!tab.hasPin) renderSetup('Put purchases on your tab');
+    for (const p of products) {
+      const b = shopButton(p.label, p.price, () => (tab.hasPin ? renderSizes(tab, products, p) : nudgeSetup()));
+      if (!tab.hasPin) b.classList.add('preview');
+      list.appendChild(b);
+    }
+  }
+  function renderSizes(tab, products, product) {
+    holdSuccess(SUCCESS_TAB_MS);
+    const list = $('drinks');
+    list.innerHTML = '';
+    list.classList.add('sizes');
+    $('tab-msg').textContent = '';
+    $('tab-ask').textContent = `${product.label}: pick a size`;
+    for (const s of product.sizes) {
+      list.appendChild(shopButton(s.size, s.soldOut ? 'Sold out' : s.price, () => openPad({ key: s.key, label: s.label, price: s.price }), s.soldOut));
+    }
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'back shop-back';
+    back.textContent = 'All items';
+    back.addEventListener('click', () => { holdSuccess(SUCCESS_TAB_MS); renderProducts(tab, products); });
+    $('tab-msg').appendChild(back);
+  }
   async function fetchJson(path, body) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 6000);
@@ -609,7 +708,7 @@
       if (res.ok && res.body.ok) outcome = { kind: 'added', message: res.body.message };
       else if (res.status === 401) outcome = { kind: 'wrong' };
       else if (res.status === 423) outcome = { kind: 'locked' };
-      else if (res.status === 409) outcome = { kind: 'no_pin' };
+      else if (res.status === 409) outcome = { kind: res.body.reason === 'sold_out' ? 'sold_out' : 'no_pin' };
     } catch {
       /* failed */
     }
@@ -623,11 +722,13 @@
     }
     closePad();
     $('drinks').innerHTML = '';
+    $('drinks').classList.remove('sizes');
     $('tab-ask').style.display = 'none';
     $('tab-note').style.display = 'none';
     if (outcome.kind === 'added') $('tab-msg').textContent = outcome.message || 'Added to your tab.';
     else if (outcome.kind === 'locked') $('tab-msg').textContent = LOCKED_COPY;
-    else if (outcome.kind === 'no_pin') renderSetup();
+    else if (outcome.kind === 'no_pin') renderSetup(shopping ? 'Put purchases on your tab' : undefined);
+    else if (outcome.kind === 'sold_out') $('tab-msg').textContent = 'That size just sold out. Ask at the desk.';
     else $('tab-msg').textContent = FAILED_COPY;
     holdSuccess(SUCCESS_AFTER_TAB_MS);
   }
@@ -669,7 +770,7 @@
   //   - the answer it just got really is the kiosk page (a wifi sign-in page
   //     answers 200 too, and must never count as "a new version");
   //   - nobody has touched the screen for a minute, it is on the home
-  //     screen, nothing is typed, and it is not in drink mode;
+  //     screen, nothing is typed, and it is not in drink or shop mode;
   //   - it has not already reloaded in the last ten minutes.
   // Offline, the check fails quietly and the page carries on as it is.
   // Check-ins waiting to sync live in localStorage and survive the reload.
@@ -701,7 +802,7 @@
   function maybeUpdate() {
     if (!updateWaiting || document.hidden) return;
     if (Date.now() - lastTouch < IDLE_MS) return;
-    if (!screens.home.classList.contains('active') || drinkMode || input.value !== '') return;
+    if (!screens.home.classList.contains('active') || homeMode !== 'checkin' || input.value !== '') return;
     let last = 0;
     try { last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0; } catch { /* no storage: the checks above are enough */ }
     if (Date.now() - last < VERSION_CHECK_MS) return;

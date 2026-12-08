@@ -308,10 +308,10 @@ test('/api/tab/status gives the same drink row as a check-in, and records nothin
 
 test('/api/tab/available says whether to offer drinks on the home screen; status answers "off" when it is not', async () => {
   const on = await setup();
-  assert.deepEqual(await (await on.call('/api/tab/available', { method: 'GET' })).json(), { enabled: true });
+  assert.deepEqual(await (await on.call('/api/tab/available', { method: 'GET' })).json(), { enabled: true, shop: false });
   for (const opts of [{ tabOn: false }, { noTab: true }]) {
     const { call, id } = await setup(opts);
-    assert.deepEqual(await (await call('/api/tab/available', { method: 'GET' })).json(), { enabled: false }, JSON.stringify(opts));
+    assert.deepEqual(await (await call('/api/tab/available', { method: 'GET' })).json(), { enabled: false, shop: false }, JSON.stringify(opts));
     const r = await (await call('/api/tab/status', { method: 'POST', body: { contactId: await id('c_dan') } })).json();
     assert.deepEqual(r, { tab: null, reason: 'off' }, JSON.stringify(opts));
   }

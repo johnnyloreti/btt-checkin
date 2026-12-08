@@ -1,0 +1,53 @@
+{
+  "gi": {
+    "label": "BTT Gi",
+    "product_id": "6a989969db4eafc54f4117c9",
+    "sizes": [
+      { "size": "C00000", "price_id": "6ab0f9a0791299e19f49e604", "amount_cents": 13900 },
+      { "size": "C0000", "price_id": "6ab0f9a12bfb4e37de0feb01", "amount_cents": 13900 },
+      { "size": "C000", "price_id": "6ab0f9a14d51257f9c3519d2", "amount_cents": 13900 },
+      { "size": "C00", "price_id": "6ab0f9a14d51257f9c3519e2", "amount_cents": 13900 },
+      { "size": "C0", "price_id": "6ab0f9a20a6c6ca2fd8700ff", "amount_cents": 13900 },
+      { "size": "C1", "price_id": "6ab0f9a2791299e19f49e638", "amount_cents": 13900 },
+      { "size": "C2", "price_id": "6ab0f9a24d51257f9c351a0b", "amount_cents": 13900 },
+      { "size": "C3", "price_id": "6ab0f9a3791299e19f49e65c", "amount_cents": 13900 },
+      { "size": "A0", "price_id": "6ab0f9a3791299e19f49e66b", "amount_cents": 15900 },
+      { "size": "A1", "price_id": "6ab0f9a32bfb4e37de0feb57", "amount_cents": 15900 },
+      { "size": "A2", "price_id": "6ab0f9a42bfb4e37de0feb68", "amount_cents": 15900 },
+      { "size": "A2H", "price_id": "6ab0f9a44d51257f9c351a3a", "amount_cents": 15900 },
+      { "size": "A2L", "price_id": "6ab0f9a4791299e19f49e6c1", "amount_cents": 15900 },
+      { "size": "A3", "price_id": "6ab0f9a44d51257f9c351a5e", "amount_cents": 15900 },
+      { "size": "A3H", "price_id": "6ab0f9a5791299e19f49e701", "amount_cents": 15900 },
+      { "size": "A3L", "price_id": "6ab0f9a54ff8f502f91de9c1", "amount_cents": 15900 },
+      { "size": "A4", "price_id": "6ab0f9a680a941909c78809d", "amount_cents": 15900 },
+      { "size": "A4H", "price_id": "6ab0f9a6791299e19f49e72d", "amount_cents": 15900 },
+      { "size": "A4L", "price_id": "6ab0f9a62bfb4e37de0febdc", "amount_cents": 15900 },
+      { "size": "A5", "price_id": "6ab0f9a7791299e19f49e73a", "amount_cents": 15900 }
+    ]
+  },
+  "rashguard": {
+    "label": "BTT Rash Guard",
+    "product_id": "6a92fafd78ac704c78816412",
+    "sizes": [
+      { "size": "YS", "price_id": "6ab10bfa2bfb4e37de12b072", "amount_cents": 4500 },
+      { "size": "YM", "price_id": "6ab10bfa0a6c6ca2fd89d575", "amount_cents": 4500 },
+      { "size": "YL", "price_id": "6ab10bfb791299e19f4cb2fd", "amount_cents": 4500 },
+      { "size": "YXL", "price_id": "6ab10bfb791299e19f4cb336", "amount_cents": 4500 },
+      { "size": "XS", "price_id": "6ab10bfb4d51257f9c37ef59", "amount_cents": 4500 },
+      { "size": "S", "price_id": "6ab10bfc80a941909c7b4d82", "amount_cents": 4500 },
+      { "size": "M", "price_id": "6ab10bfc791299e19f4cb354", "amount_cents": 4500 },
+      { "size": "L", "price_id": "6ab10bfc2bfb4e37de12b0c3", "amount_cents": 4900 },
+      { "size": "XL", "price_id": "6ab10bfc4d51257f9c37ef83", "amount_cents": 4500 },
+      { "size": "XXL", "price_id": "6ab10bfd4d51257f9c37efa6", "amount_cents": 4500 }
+    ]
+  },
+  "shorts": {
+    "label": "BTT Youth Shorts",
+    "product_id": "6afe20e706bcfd16a26136a6",
+    "sizes": [
+      { "size": "M", "price_id": "6afe20eca1eeb90210e3fcde", "amount_cents": 4500 },
+      { "size": "L", "price_id": "6afe20ed06bcfd16a26138c4", "amount_cents": 4500 },
+      { "size": "XL", "price_id": "6afe20ef06bcfd16a26139af", "amount_cents": 4500 }
+    ]
+  }
+}

@@ -48,6 +48,40 @@ export function validateTabItems(items) {
   return items;
 }
 
+/**
+ * Validate a parsed shop map (§15.14): product key → { label, product_id,
+ * sizes: [{ size, price_id, amount_cents }] }. Each size becomes one item
+ * on the tab, keyed "<product>-<size>" ("gi-a2"), so a purchase, a staff
+ * row and an invoice line work exactly as a drink does.
+ */
+export function validateShopItems(items) {
+  if (!items || typeof items !== 'object' || Array.isArray(items)) throw new TabItemsError('shop-items.json: expected an object of products');
+  const seen = new Set();
+  for (const [key, it] of Object.entries(items)) {
+    const where = `shop product "${key}"`;
+    if (!KEY_RE.test(key)) throw new TabItemsError(`shop-items.json: bad product key "${key}" (lowercase letters, digits, hyphens)`);
+    if (!it || typeof it !== 'object') throw new TabItemsError(`shop-items.json: ${where} must be an object`);
+    if (typeof it.label !== 'string' || !it.label.trim()) throw new TabItemsError(`shop-items.json: ${where} needs a label`);
+    if (typeof it.product_id !== 'string' || !GHL_ID_RE.test(it.product_id)) throw new TabItemsError(`shop-items.json: ${where} product_id does not look like a GHL id`);
+    if (!Array.isArray(it.sizes) || it.sizes.length === 0) throw new TabItemsError(`shop-items.json: ${where} needs at least one size`);
+    for (const sz of it.sizes) {
+      if (!sz || typeof sz.size !== 'string' || !SIZE_RE.test(sz.size)) throw new TabItemsError(`shop-items.json: ${where} has a bad size (letters and digits)`);
+      const k = sizeKey(key, sz.size);
+      if (seen.has(k)) throw new TabItemsError(`shop-items.json: ${where} lists size ${sz.size} twice`);
+      seen.add(k);
+      if (typeof sz.price_id !== 'string' || !GHL_ID_RE.test(sz.price_id)) throw new TabItemsError(`shop-items.json: ${where} size ${sz.size} price_id does not look like a GHL id`);
+      if (!Number.isInteger(sz.amount_cents) || sz.amount_cents <= 0) throw new TabItemsError(`shop-items.json: ${where} size ${sz.size} amount_cents must be a positive whole number`);
+    }
+  }
+  return items;
+}
+
+const SIZE_RE = /^[A-Za-z0-9]{1,12}$/;
+/** "gi" + "A2H" → "gi-a2h". */
+export function sizeKey(productKey, size) {
+  return `${productKey}-${String(size).toLowerCase()}`;
+}
+
 export const DEFAULT_MIN_CENTS = 500;
 
 /** "20" → 20; blank, "off" or anything outside 0..23 → null. */
@@ -66,8 +100,9 @@ export const DEFAULT_MAX_ROLL_DAYS = 28;
  * names something not in tab-items.json (misconfigured; `error` says so and
  * /health shows it). Nothing about the tab runs while enabled is false.
  */
-export function tabConfig(env = {}, allItems = {}) {
+export function tabConfig(env = {}, allItems = {}, shopItems = {}) {
   const keys = parseList(env.TAB_ITEMS);
+  const shopKeys = parseList(env.SHOP_ITEMS);
   const programs = parseList(env.TAB_PROGRAMS);
   const whole = (value, fallback) => {
     const raw = String(value ?? '').trim();
@@ -79,6 +114,12 @@ export function tabConfig(env = {}, allItems = {}) {
     enabled: false,
     error: null,
     items: [],
+    // §15.14: gear on the same tab. shop is the products as the kiosk shows
+    // them; catalog is every item that can be on a tab, drinks and sizes
+    // alike, for recording, labels and invoices.
+    shop: [],
+    catalog: [],
+    shopError: null,
     programs,
     minCents: whole(env.TAB_MIN_CENTS, DEFAULT_MIN_CENTS),
     maxRollDays: whole(env.TAB_MAX_ROLL_DAYS, DEFAULT_MAX_ROLL_DAYS),
@@ -106,7 +147,42 @@ export function tabConfig(env = {}, allItems = {}) {
     amountCents: allItems[k].amount_cents,
   }));
   cfg.enabled = true;
+  const unknownShop = shopKeys.filter((k) => !shopItems[k]);
+  if (unknownShop.length) {
+    // The drinks still work; the shop stays shut and /health says why.
+    cfg.shopError = `SHOP_ITEMS names product(s) not in shop-items.json: ${unknownShop.join(', ')}`;
+  } else {
+    cfg.shop = shopKeys.map((k) => {
+      const p = shopItems[k];
+      return {
+        key: k,
+        label: p.label,
+        productId: p.product_id,
+        sizes: p.sizes.map((sz) => ({
+          key: sizeKey(k, sz.size),
+          size: sz.size,
+          label: `${p.label} ${sz.size}`,
+          productId: p.product_id,
+          priceId: sz.price_id,
+          amountCents: sz.amount_cents,
+          shop: k,
+        })),
+      };
+    });
+  }
+  const clash = cfg.shop.flatMap((p) => p.sizes).find((sz) => cfg.items.some((i) => i.key === sz.key));
+  if (clash) {
+    cfg.shopError = `shop size ${clash.key} has the same key as a drink in tab-items.json`;
+    cfg.shop = [];
+  }
+  cfg.catalog = [...cfg.items, ...cfg.shop.flatMap((p) => p.sizes)];
   return cfg;
+}
+
+/** The label for an item key, or the key itself for an item no longer listed. */
+export function itemLabel(cfg, key) {
+  const it = cfg && Array.isArray(cfg.catalog) ? cfg.catalog.find((i) => i.key === key) : null;
+  return it ? it.label : key;
 }
 
 /** "$1", "$3", "$2.50". */

@@ -270,6 +270,16 @@ You asked for a leaderboard and said "Do top 3, podium visual." On each member's
 
 The deploy that afternoon warned "Unexpected fields found in ratelimits[1] field: FAMILY_VIEW, MEMBER_NOTES". Both had been added at the end of `wrangler.toml`, inside the last rate-limit table instead of `[vars]`, so production ran without them: the Family box stayed off. Moved into `[vars]` the same day; `test/wrangler-config.test.js` now fails the suite if any setting sits outside `[vars]`. **If a deploy ever prints "Unexpected fields", stop and send it to Claude.**
 
+## Gear on the tab, 2026-12-08 (§15.14)
+
+You asked whether members can buy products, and to enable it. They can now: "Shop BTT gear" on the kiosk home screen, under the drinks button. A member picks the gi, rash guard or youth shorts, picks a size, types their purchase PIN, and it goes on their tab with the drinks. A gi is over $5 on its own, so it is charged at 8 PM that night.
+
+- **Who:** the same adults who can buy drinks. A parent who trains can buy a kids size for their kid. A parent who does not train cannot use the kiosk.
+- **Your one step in GHL:** add the scope `products/prices.readonly` to the `BTT Check-In` private integration (Settings, Private Integrations). Until you do, the kiosk cannot see stock and shows every size, including the ones that are gone. `/health` shows `shop.stock` as `live` once it works.
+- **Check one price:** the Rash Guard L is $49 in GHL and every other size is $45. If that is a typo, fix it in GHL and tell Claude, and `shop-items.json` will follow.
+- **Left out:** the `hoodie` product (not in the store, no sizes). Say if you want it.
+- **Not verified:** whether a paid tab invoice lowers GHL's stock count. The kiosk counts its own sales either way, so it will not sell the last A3 twice. If the counts in GHL drift, set them in GHL as usual and the kiosk follows.
+
 ## Still open after go-live
 
 - Rotate `STAFF_PIN`; the first one was pasted into a chat.

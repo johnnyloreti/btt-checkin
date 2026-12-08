@@ -25,6 +25,7 @@ const ALLOWED = new Set([
   'POST /invoices/schedule/{}/schedule',
   'GET /invoices/',
   'GET /invoices/{}',
+  'GET /products/{}/price',  // §15.14: shop stock, read only
 ]);
 
 function walk(dir, out = []) {

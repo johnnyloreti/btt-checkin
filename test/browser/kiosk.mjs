@@ -42,6 +42,12 @@ const CURRENT = {
 
 const state = { failCheckins: false, checkins: [], seen: new Set(), purchases: [], links: [], pins: { cccccccccccccccccccc: '1234' }, failPurchases: false, locked: new Set(), statusCalls: [], failStatus: false };
 const TAB_ITEMS = [{ key: 'water', label: 'Water', amountCents: 100, price: '$1' }, { key: 'hydration', label: 'Hydrate', amountCents: 300, price: '$3' }, { key: 'gatorade', label: 'Gatorade', amountCents: 200, price: '$2' }, { key: 'protein', label: 'Protein', amountCents: 400, price: '$4' }];
+// Gear (section 15.14): what /api/shop answers. Gi A5 is sold out.
+const SHOP = [
+  { key: 'gi', label: 'BTT Gi', price: 'from $139', sizes: ['C0', 'C1', 'A1', 'A2', 'A2H', 'A5'].map((sz) => ({ key: `gi-${sz.toLowerCase()}`, size: sz, label: `BTT Gi ${sz}`, amountCents: sz[0] === 'C' ? 13900 : 15900, price: sz[0] === 'C' ? '$139' : '$159', soldOut: sz === 'A5' })) },
+  { key: 'shorts', label: 'BTT Youth Shorts', price: '$45', sizes: ['M', 'L', 'XL'].map((sz) => ({ key: `shorts-${sz.toLowerCase()}`, size: sz, label: `BTT Youth Shorts ${sz}`, amountCents: 4500, price: '$45', soldOut: false })) },
+];
+const SHOP_SIZES = SHOP.flatMap((p) => p.sizes);
 // Adults may buy (María has a PIN, Jake does not); kids never see the row.
 const ADULTS = new Set(['cccccccccccccccccccc', '33333333333333333333']);
 const readBody = (req) => new Promise((resolve) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => resolve(JSON.parse(b || '{}'))); });
@@ -69,7 +75,8 @@ const server = http.createServer((req, res) => {
     });
     return;
   }
-  if (url.pathname === '/api/tab/available') return send(200, { enabled: true });
+  if (url.pathname === '/api/tab/available') return send(200, { enabled: true, shop: true });
+  if (url.pathname === '/api/shop') return state.failShop ? send(500, { error: 'boom' }) : send(200, { enabled: true, products: SHOP });
   if (url.pathname === '/api/tab/status' && req.method === 'POST') {
     readBody(req).then((b) => {
       state.statusCalls.push(b.contactId);
@@ -88,7 +95,8 @@ const server = http.createServer((req, res) => {
       if (state.locked.has(b.contactId)) return send(423, { ok: false, reason: 'locked' });
       if (!state.pins[b.contactId]) return send(409, { ok: false, reason: 'no_pin' });
       if (state.pins[b.contactId] !== b.pin) return send(401, { ok: false, reason: 'wrong' });
-      const item = TAB_ITEMS.find((i) => i.key === b.item);
+      if (state.soldOut === b.item) return send(409, { ok: false, reason: 'sold_out' });
+      const item = TAB_ITEMS.find((i) => i.key === b.item) || SHOP_SIZES.find((i) => i.key === b.item);
       state.purchases.push(b);
       send(200, { ok: true, item: item.key, label: item.label, amountCents: item.amountCents, message: `Added to your tab. ${item.label}, ${item.price}.` });
     });
@@ -470,6 +478,89 @@ await step('drink only: a kid gets the adults line, a failure says so, and Back 
   assert.equal(await page.locator('#success h2').isVisible(), true);
   assert.equal(await page.locator('#drink-hello').isVisible(), false);
   await page.waitForSelector('#home.active', { timeout: 7000 });
+});
+
+await step('shop: the home button opens the shop; products, then sizes, sold out greyed, a PIN buys', async () => {
+  const checkinsBefore = state.checkins.length;
+  const purchasesBefore = state.purchases.length;
+  assert.equal(await page.locator('#shop-mode').isVisible(), true);
+  assert.equal(await page.locator('#shop-mode').textContent(), 'Shop BTT gear');
+  await page.click('#shop-mode');
+  assert.equal(await page.locator('#home-title').textContent(), 'Shop BTT gear');
+  assert.equal(await page.locator('#shop-mode').isVisible(), false);
+  assert.equal(await page.locator('#drink-mode').isVisible(), false);
+  assert.equal(await page.locator('#drink-exit').isVisible(), true);
+  await page.fill('#name-input', 'nun');
+  await page.click('.tile:has-text("María Núñez")');
+  await page.waitForSelector('#success.active.drink-only');
+  await page.waitForSelector('.drink:has-text("BTT Gi")');
+  assert.equal(await page.locator('#drink-hello').textContent(), 'Hi María');
+  assert.equal(await page.locator('#tab-ask').textContent(), 'Pick an item');
+  assert.equal(await page.locator('#tab-note').textContent(), 'Charged to your account.');
+  assert.deepEqual(await page.locator('.drink .n').allTextContents(), ['BTT Gi', 'BTT Youth Shorts']);
+  assert.deepEqual(await page.locator('.drink .p').allTextContents(), ['from $139', '$45']);
+  await page.screenshot({ path: join(OUT, 'ipad-shop-products.png') });
+  await page.click('.drink:has-text("BTT Gi")');
+  assert.equal(await page.locator('#tab-ask').textContent(), 'BTT Gi: pick a size');
+  assert.equal(await page.locator('.drinks.sizes .drink').count(), 6);
+  assert.equal(await page.locator('.drink:has-text("A5")').isDisabled(), true);
+  assert.equal(await page.locator('.drink:has-text("A5") .p').textContent(), 'Sold out');
+  await page.screenshot({ path: join(OUT, 'ipad-shop-sizes.png') });
+  await page.click('.shop-back');
+  assert.equal(await page.locator('#tab-ask').textContent(), 'Pick an item');
+  await page.click('.drink:has-text("BTT Gi")');
+  await page.click('.drink:has-text("A2H")');
+  await page.waitForSelector('#pad.active');
+  assert.equal(await page.locator('#pad-sub').textContent(), 'BTT Gi A2H, $159');
+  for (const k of ['1', '2', '3', '4']) await page.click(`.key[data-key="${k}"]`);
+  await page.waitForFunction(() => /Added to your tab\. BTT Gi A2H, \$159\./.test(document.getElementById('tab-msg').textContent));
+  assert.equal(state.purchases.length, purchasesBefore + 1);
+  assert.equal(state.purchases.at(-1).item, 'gi-a2h');
+  assert.equal(state.checkins.length, checkinsBefore, 'no check-in posted');
+  await page.click('#success-home');
+  await page.waitForSelector('#home.active');
+  assert.equal(await page.locator('#home-title').textContent(), 'Check in');
+});
+await step('shop: sold out at the last moment, no PIN yet, a kid, and a failure', async () => {
+  // Sold out between the screen and the PIN.
+  state.soldOut = 'shorts-m';
+  await page.click('#shop-mode');
+  await page.fill('#name-input', 'nun');
+  await page.click('.tile:has-text("María Núñez")');
+  await page.click('.drink:has-text("BTT Youth Shorts")');
+  await page.click('.drink:has-text("M")');
+  for (const k of ['1', '2', '3', '4']) await page.click(`.key[data-key="${k}"]`);
+  await page.waitForFunction(() => /That size just sold out\. Ask at the desk\./.test(document.getElementById('tab-msg').textContent));
+  state.soldOut = null;
+  await page.click('#success-home');
+
+  // No PIN: the products show with the setup panel, and a tap points at it.
+  await page.click('#shop-mode');
+  await page.fill('#name-input', 'jake');
+  await page.click('.tile:has-text("Jake Miller")');
+  await page.waitForSelector('#pin-panel');
+  assert.equal(await page.locator('#pin-panel .pin-head').textContent(), 'Put purchases on your tab');
+  await page.click('.drink:has-text("BTT Gi")');
+  assert.equal(await page.locator('#tab-msg').textContent(), 'Set up your PIN first');
+  assert.equal(await page.locator('.drinks.sizes').count(), 0);
+  await page.click('#success-home');
+
+  await page.click('#shop-mode');
+  await page.fill('#name-input', 'jack');
+  await page.click('.tile:has-text("Jack Silva")');
+  await page.waitForFunction(() => /Purchases on the tab are for adult members\. Ask at the desk\./.test(document.getElementById('tab-msg').textContent));
+  assert.equal(await page.locator('.drink').count(), 0);
+  await page.click('#success-home');
+
+  state.failShop = true;
+  await page.click('#shop-mode');
+  await page.fill('#name-input', 'nun');
+  await page.click('.tile:has-text("María Núñez")');
+  await page.waitForFunction(() => /That didn't go through\. Ask at the desk\./.test(document.getElementById('tab-msg').textContent));
+  state.failShop = false;
+  await page.click('#success-home');
+  await page.waitForSelector('#home.active');
+  assert.equal(await page.locator('#shop-mode').isVisible(), true);
 });
 
 await step('back button returns home', async () => {

@@ -5,12 +5,14 @@ import { syncRoster } from './roster.js';
 import {
   fetchAllContacts, fetchCustomFieldIds, ghlPutContactCustomFields,
   ghlGetContact, ghlListTransactions, ghlGetTransaction, ghlFindSchedules, ghlGetSchedule, ghlCreateSchedule, ghlActivateSchedule, ghlListInvoices,
+  ghlListPrices,
 } from './ghl.js';
 import { reviewPayers, payerCardStatus, startCloseout, runPayer, refreshPayer, markPaidAtPos, latestCloseout, closeoutPayers, tabTick } from './closeout.js';
 import { runRollup } from './rollup.js';
 import { notifyWaiverCheckin, waiverEnabled, logWaiverFailure, payerFieldKey } from './waiver.js';
 import { hasWaiverColumn, hasPromotionsTable, hasTabTables, hasPayerColumn, hasBeltColumns, hasLessonTables, hasMemberNotesTable, hasBoardColumn } from './schema-caps.js';
 import { tabConfig, canBuy } from './tab.js';
+import { shopView, shopSize, sizeAvailable, shopStockStatus } from './shop.js';
 import { createSetupToken, readSetupToken, completeSetup, clearLockout, pinActivity, writePinLink, requirePepper } from './pin.js';
 import { hasNoCardFlag, recordPurchase, purchasesBetween, voidPurchase, memberTab, clearNoCardFlag } from './purchases.js';
 import { verifyPin, pinStatus } from './pin.js';
@@ -34,7 +36,7 @@ import { localParts, localDayBounds } from './time.js';
 
 /** Static files the Worker will hand to the assets binding. Everything else is 404. */
 const PUBLIC_ASSETS = new Set(['/', '/index.html', '/search.js', '/logo.png', '/waiver-qr.png', '/favicon.ico', '/pin', '/pin.html', '/me', '/me.html', '/member', '/member.html']);
-const PUBLIC_API = new Set(['/api/roster', '/api/current-class', '/api/checkin', '/api/tab/pin-link', '/api/tab/pin-token', '/api/tab/pin-set', '/api/tab/purchase', '/api/tab/status', '/api/tab/available', '/api/progress', '/api/member/options', '/api/member/login', '/api/member/link', '/api/member/pin-link']);
+const PUBLIC_API = new Set(['/api/roster', '/api/current-class', '/api/checkin', '/api/tab/pin-link', '/api/tab/pin-token', '/api/tab/pin-set', '/api/tab/purchase', '/api/tab/status', '/api/tab/available', '/api/shop', '/api/progress', '/api/member/options', '/api/member/login', '/api/member/link', '/api/member/pin-link']);
 
 export function json(body, status = 200, headers = {}) {
   return new Response(JSON.stringify(body), {
@@ -129,13 +131,18 @@ export async function health(env, schedule, now = new Date(), opts = {}) {
     if (boardEnabled(env) && progressEnabled(env) && !(await hasBoardColumn(env))) problems.push(`members.board_hidden missing: run ${BOARD_MIGRATION}`);
     if (memberNotesEnabled(env) && !(await hasMemberNotesTable(env))) problems.push(`member_notes table missing: run ${NOTES_MIGRATION}`);
     // The tab (§15.3): off, on, or misconfigured, and whether its tables exist.
-    const tab = tabConfig(env, opts.tabItems || {});
+    const tab = tabConfig(env, opts.tabItems || {}, opts.shopItems || {});
     const tabSchema = await hasTabTables(env);
     out.tab = { enabled: tab.enabled, schema: tabSchema, error: tab.error };
+    // Gear on the tab (§15.14): how many products, and whether stock reads.
+    out.shop = { products: tab.shop.length, error: tab.shopError, stock: tab.shop.length ? shopStockStatus(env) : 'off' };
     if (tab.error) problems.push(tab.error);
+    if (tab.enabled && tab.shopError) problems.push(tab.shopError);
     if (tab.enabled && !tabSchema) problems.push('drink tab tables missing: run src/db/migrations/004_tab.sql');
     if (tab.enabled && String(env.PIN_PEPPER || '').length < 16) problems.push('PIN_PEPPER secret not set: wrangler secret put PIN_PEPPER');
-    out.schemaCurrent = problems.length === 0 || (problems.length === 1 && Boolean(tab.error));
+    // A config error is not a missing migration.
+    const configErrors = (tab.error ? 1 : 0) + (tab.enabled && tab.shopError ? 1 : 0);
+    out.schemaCurrent = problems.length === configErrors;
     if (problems.length) {
       out.ok = false;
       out.error = [out.error, ...problems].filter(Boolean).join(' | ');
@@ -259,6 +266,7 @@ export function defaultDeps() {
       ),
     ghl: ghlBundle(),
     runTab: (env, cfg, now, opts) => tabTick(env, ghlBundle(), cfg, now, opts),
+    listPrices: (env, productId) => ghlListPrices(env, productId),
     pinLink: (env, contactId, link, now) =>
       writePinLink(
         env,
@@ -283,11 +291,12 @@ export function defaultDeps() {
 export function createApp(schedule, deps = defaultDeps(), opts = {}) {
   const tz = schedule.timezone;
   const tabItems = opts.tabItems || {};
+  const shopItems = opts.shopItems || {};
 
   // The tab (§15.3) exists only when it is switched on and its migration has
   // run. Everything else about it hangs off this returning a config.
   async function tabReady(env) {
-    const cfg = tabConfig(env, tabItems);
+    const cfg = tabConfig(env, tabItems, shopItems);
     if (!cfg.enabled) return null;
     if (!(await hasTabTables(env))) return null;
     return cfg;
@@ -381,7 +390,7 @@ export function createApp(schedule, deps = defaultDeps(), opts = {}) {
         }
 
         if (method === 'GET' && path === '/health') {
-          const body = await health(env, schedule, now(), { tabItems });
+          const body = await health(env, schedule, now(), { tabItems, shopItems });
           return json(body, body.ok ? 200 : 503);
         }
 
@@ -501,7 +510,15 @@ export function createApp(schedule, deps = defaultDeps(), opts = {}) {
         // ---- drink tab, public (§15.3) ----
         // Whether the home screen offers "buy a drink" at all.
         if (method === 'GET' && path === '/api/tab/available') {
-          return json({ enabled: Boolean(await tabReady(env)) });
+          const cfg = await tabReady(env);
+          return json({ enabled: Boolean(cfg), shop: Boolean(cfg && cfg.shop.length) });
+        }
+        // The gear shop (§15.14): products, prices and which sizes are gone.
+        // Nothing about any member; who may buy is /api/tab/status.
+        if (method === 'GET' && path === '/api/shop') {
+          const cfg = await tabReady(env);
+          if (!cfg || !cfg.shop.length) return json({ enabled: false, products: [] });
+          return json({ enabled: true, ...(await shopView(env, cfg, deps, now())) });
         }
         // A drink without checking in (Johnny, 2026-09-30): the same drink
         // row the check-in response carries, for one member. Reads only; it
@@ -549,12 +566,17 @@ export function createApp(schedule, deps = defaultDeps(), opts = {}) {
             const member = await resolveMember(env, body.contactId);
             if (!member) return json({ error: 'unknown member' }, 404);
             if (!(await buyer(env, cfg, member))) return json({ error: 'not eligible', reason: 'not_eligible' }, 403);
-            if (!cfg.items.some((i) => i.key === String(body.item || '').toLowerCase())) return json({ error: 'unknown item', reason: 'unknown_item' }, 400);
+            if (!cfg.catalog.some((i) => i.key === String(body.item || '').toLowerCase())) return json({ error: 'unknown item', reason: 'unknown_item' }, 400);
             requirePepper(env);
             const v = await verifyPin(env, member.ghl_contact_id, body.pin, at);
             if (!v.ok) {
               const status = v.reason === 'locked' ? 423 : v.reason === 'no_pin' ? 409 : v.reason === 'bad_format' ? 400 : 401;
               return json({ ok: false, reason: v.reason, lockedUntil: v.lockedUntil || null }, status);
+            }
+            // Gear (§15.14): checked after the PIN, so the stock read is only
+            // spent on a real purchase. A size that has gone records nothing.
+            if (shopSize(cfg, body.item) && !(await sizeAvailable(env, cfg, deps, body.item, at))) {
+              return json({ ok: false, reason: 'sold_out' }, 409);
             }
             const r = await recordPurchase(env, cfg, { buyerId: member.ghl_contact_id, payerId: member.ghl_contact_id, itemKey: body.item, method: 'kiosk', now: at });
             if (!r.ok) return json({ ok: false, reason: r.reason }, 400);
@@ -688,7 +710,7 @@ export function createApp(schedule, deps = defaultDeps(), opts = {}) {
             // off, so the page can say why it is empty.
             if (method === 'GET' && path === '/api/staff/tab/today') {
               if (!cfg) {
-                const plain = tabConfig(env, tabItems);
+                const plain = tabConfig(env, tabItems, shopItems);
                 return json({ enabled: false, pendingMigration: plain.enabled && !(await hasTabTables(env)), error: plain.error });
               }
               const salt = requireSalt(env);

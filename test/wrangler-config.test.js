@@ -32,7 +32,7 @@ test('every upper-case setting is under [vars], where the Worker can read it', (
 
 test('the switches the code reads are all set, each once', () => {
   const vars = settings().filter((s) => s.section === 'vars').map((s) => s.key);
-  for (const key of ['FAMILY_VIEW', 'MEMBER_NOTES', 'LEADERBOARD', 'KIDS_STRIPES', 'ROLLUP_BATCH', 'PROGRESS_PAGE', 'LESSON_NOTES', 'TAB_ITEMS', 'STRIPE_PROGRAMS', 'BELTS_KIDS', 'BELTS_ADULT']) {
+  for (const key of ['FAMILY_VIEW', 'MEMBER_NOTES', 'LEADERBOARD', 'KIDS_STRIPES', 'ROLLUP_BATCH', 'PROGRESS_PAGE', 'LESSON_NOTES', 'TAB_ITEMS', 'SHOP_ITEMS', 'STRIPE_PROGRAMS', 'BELTS_KIDS', 'BELTS_ADULT']) {
     assert.equal(vars.filter((k) => k === key).length, 1, key);
   }
 });
