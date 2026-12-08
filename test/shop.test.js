@@ -23,7 +23,7 @@ const SHOP = validateShopItems(JSON.parse(readRepoFile('shop-items.json')));
 const PEPPER = 'a-long-pepper-for-tests';
 const SALT = 'unit-test-salt-value';
 const NOW = new Date('2026-12-08T22:20:00Z');
-const ON = { TAB_ITEMS: 'water,hydration', TAB_PROGRAMS: 'adult', SHOP_ITEMS: 'gi,rashguard,shorts', PIN_PEPPER: PEPPER };
+const ON = { TAB_ITEMS: 'water,hydration', TAB_PROGRAMS: 'adult', SHOP_ITEMS: 'gi,rashguard,shorts,tshirt', PIN_PEPPER: PEPPER };
 
 const GI = SHOP.gi;
 const priceOf = (product, size) => product.sizes.find((s) => s.size === size).price_id;
@@ -68,7 +68,9 @@ async function setup({ env: extra = {}, listPrices } = {}) {
 }
 
 test('shop-items.json validates, and every size carries a real-looking price id and a price', () => {
-  assert.deepEqual(Object.keys(SHOP), ['gi', 'rashguard', 'shorts']);
+  assert.deepEqual(Object.keys(SHOP), ['gi', 'rashguard', 'shorts', 'tshirt']);
+  assert.equal(SHOP.tshirt.sizes.length, 8);
+  assert.ok(SHOP.tshirt.sizes.every((s) => s.amount_cents === 3000));
   assert.equal(GI.sizes.length, 20);
   assert.equal(GI.sizes.find((s) => s.size === 'C1').amount_cents, 13900);
   assert.equal(GI.sizes.find((s) => s.size === 'A2').amount_cents, 15900);
@@ -94,8 +96,8 @@ test('validateShopItems refuses a bad file', () => {
 test('tabConfig: the shop is a list of products, and every size is an item on the tab', () => {
   const cfg = tabConfig(ON, ITEMS, SHOP);
   assert.equal(cfg.enabled, true);
-  assert.deepEqual(cfg.shop.map((p) => p.key), ['gi', 'rashguard', 'shorts']);
-  assert.equal(cfg.catalog.length, 2 + 33);
+  assert.deepEqual(cfg.shop.map((p) => p.key), ['gi', 'rashguard', 'shorts', 'tshirt']);
+  assert.equal(cfg.catalog.length, 2 + 41);
   assert.deepEqual(cfg.items.map((i) => i.key), ['water', 'hydration'], 'the drink row is unchanged');
   const a2h = cfg.catalog.find((i) => i.key === 'gi-a2h');
   assert.deepEqual(a2h, { key: 'gi-a2h', size: 'A2H', label: 'BTT Gi A2H', productId: GI.product_id, priceId: priceOf(GI, 'A2H'), amountCents: 15900, shop: 'gi' });
@@ -119,16 +121,16 @@ test('/api/shop lists products and prices, hides nothing, and marks sold-out siz
   assert.deepEqual(await (await call('/api/tab/available')).json(), { enabled: true, shop: true });
   const shop = await (await call('/api/shop')).json();
   assert.equal(shop.enabled, true);
-  assert.deepEqual(shop.products.map((p) => [p.key, p.label, p.price]), [['gi', 'BTT Gi', 'from $139'], ['rashguard', 'BTT Rash Guard', 'from $45'], ['shorts', 'BTT Youth Shorts', '$45']]);
+  assert.deepEqual(shop.products.map((p) => [p.key, p.label, p.price]), [['gi', 'BTT Gi', 'from $139'], ['rashguard', 'BTT Rash Guard', 'from $45'], ['shorts', 'BTT Youth Shorts', '$45'], ['tshirt', 'BTT T-shirt', '$30']]);
   const gi = shop.products[0];
   assert.deepEqual(gi.sizes.find((s) => s.size === 'A2'), { key: 'gi-a2', size: 'A2', label: 'BTT Gi A2', amountCents: 15900, price: '$159', soldOut: false });
   assert.equal(gi.sizes.find((s) => s.size === 'A5').soldOut, true);
   assert.equal(shop.products[1].sizes.find((s) => s.size === 'M').soldOut, false, 'selling past zero is allowed for that size');
   const text = JSON.stringify(shop);
   for (const p of Object.values(SHOP)) assert.ok(!text.includes(p.product_id), 'no GHL ids on a public route');
-  assert.equal(reads.length, 3);
+  assert.equal(reads.length, 4);
   await call('/api/shop');
-  assert.equal(reads.length, 3, 'stock is cached for a few minutes');
+  assert.equal(reads.length, 4, 'stock is cached for a few minutes');
   assert.equal(shopStockStatus(env), 'live');
 });
 
@@ -138,7 +140,7 @@ test('a stock read that fails shows every size, and SHOP_STOCK off never asks', 
   assert.equal(shop.products.flatMap((p) => p.sizes).some((s) => s.soldOut), false);
   assert.match(shopStockStatus(failing.env), /^unreadable: GHL 401/);
   const health = await (await failing.call('/health')).json();
-  assert.equal(health.shop.products, 3);
+  assert.equal(health.shop.products, 4);
   assert.match(health.shop.stock, /^unreadable/);
 
   const off = await setup({ env: { SHOP_STOCK: 'off' } });

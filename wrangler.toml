@@ -91,7 +91,7 @@ TAB_AUTO_HOUR = "20"
 # purchase PIN by the same members who can buy drinks. Empty turns the shop
 # off. Stock is read live from GHL (needs products/prices.readonly on the
 # token); SHOP_STOCK = "off" shows every size without asking.
-SHOP_ITEMS = "gi,rashguard,shorts"
+SHOP_ITEMS = "gi,rashguard,shorts,tshirt"
 SHOP_STOCK = "ghl"
 PUBLIC_ORIGIN = "https://checkin.bttbridgewater.com"
 

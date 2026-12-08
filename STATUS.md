@@ -272,7 +272,7 @@ The deploy that afternoon warned "Unexpected fields found in ratelimits[1] field
 
 ## Gear on the tab, 2026-12-08 (§15.14)
 
-You asked whether members can buy products, and to enable it. They can now: "Shop BTT gear" on the kiosk home screen, under the drinks button. A member picks the gi, rash guard or youth shorts, picks a size, types their purchase PIN, and it goes on their tab with the drinks. A gi is over $5 on its own, so it is charged at 8 PM that night.
+You asked whether members can buy products, and to enable it. They can now: "Shop BTT gear" on the kiosk home screen, under the drinks button. A member picks the gi, rash guard, youth shorts or T-shirt, picks a size, types their purchase PIN, and it goes on their tab with the drinks. A gi is over $5 on its own, so it is charged at 8 PM that night.
 
 - **Who:** the same adults who can buy drinks. A parent who trains can buy a kids size for their kid. A parent who does not train cannot use the kiosk.
 - **Your one step in GHL:** add the scope `products/prices.readonly` to the `BTT Check-In` private integration (Settings, Private Integrations). Until you do, the kiosk cannot see stock and shows every size, including the ones that are gone. `/health` shows `shop.stock` as `live` once it works.

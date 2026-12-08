@@ -288,7 +288,7 @@ Vars in `wrangler.toml`:
 - `KIOSK_BACKDATE_DAYS = "3"` and `STAFF_BACKDATE_DAYS = "30"` (§3 backdating, whole days)
 - `ROLLUP_BATCH = "20"` (§6: contacts pushed to GHL per cron tick, capped at 40)
 - `TAB_ITEMS`, `TAB_PROGRAMS`, `TAB_MIN_CENTS`, `TAB_MAX_ROLL_DAYS`, `TAB_AUTO_HOUR` (§15.3 drink tab; empty `TAB_ITEMS` turns it off, empty `TAB_AUTO_HOUR` makes charging button-only)
-- `SHOP_ITEMS = "gi,rashguard,shorts"` and `SHOP_STOCK = "ghl"` (§15.14 gear on the tab; empty `SHOP_ITEMS` turns the shop off, `SHOP_STOCK = "off"` shows every size without reading GHL)
+- `SHOP_ITEMS = "gi,rashguard,shorts,tshirt"` and `SHOP_STOCK = "ghl"` (§15.14 gear on the tab; empty `SHOP_ITEMS` turns the shop off, `SHOP_STOCK = "off"` shows every size without reading GHL)
 - `BELTS_KIDS`, `BELTS_ADULT` (§15.4 belt lists; both blank turns belts off) and `AWAY_DAYS` (§15.5; "0" turns the Away tab off)
 - `KIDS_STRIPES = "ibjjf-monthly"` (§15.12: kids' stripes are the eleven coloured monthly degrees; "plain" turns that off)
 - `PROGRESS_PAGE`, `PROGRESS_FIELD` (§15.7; "off" removes the page, a blank field leaves staff with Copy link only) and `LESSON_NOTES` (§15.8; "off" hides lesson notes)
@@ -876,8 +876,9 @@ Johnny: "Can members buy products in this build yet? if not, let's enable that n
 - **BTT Gi** (`6a989969db4eafc54f4117c9`): kids C00000 to C3 at $139, adult A0 to A5 including the H and L sizes at $159, 20 sizes.
 - **BTT Rash Guard** (`6a92fafd78ac704c78816412`): YS to YXL and XS to XXL, $45, except L at $49 as GHL has it. That one price may be a typo in GHL; Johnny to confirm.
 - **BTT Youth Shorts** (`6afe20e706bcfd16a26136a6`): M, L, XL, $45.
+- **BTT T-shirt** (`6b1875b5d24b60ce62be968d`): YS to YXL and S to XL, $30, 8 sizes. Created in GHL the evening of 2026-12-08, after the first read; added the same evening when Johnny asked about T-shirts.
 
-Claude chose these three because they are the GHL products marked available in store that have sizes. The `hoodie` product was left out: not in the store, no sizes, one $54 price. Adding a product means adding it to `shop-items.json` with ids read from GHL (§0.2) and to `SHOP_ITEMS`.
+Claude chose the first three because they were the GHL products marked available in store that have sizes; the T-shirt followed. The `hoodie` product was left out: not in the store, no sizes, one $54 price. Adding a product means adding it to `shop-items.json` with ids read from GHL (§0.2) and to `SHOP_ITEMS`.
 
 **Each size is an item on the tab**, keyed `<product>-<size>` (`gi-a2h`), labelled `<product label> <size>` ("BTT Gi A2H"). A purchase row, the staff tab screens and the invoice line all read it exactly as a drink. No migration. Item labels are now looked up in JavaScript rather than a SQL `CASE`, because two bound parameters per size would near D1's limit of 100 per query.
 
@@ -885,7 +886,7 @@ Claude chose these three because they are the GHL products marked available in s
 
 **Who can buy:** exactly who can buy drinks (§15.3 Phase 1): adults, no kids program, no no-card flag. A training parent can buy a kids size for their child on their own tab. A parent who does not train is not on the roster and cannot use the kiosk; kids billed to a parent wait for Phase 1b. Claude's default, not Johnny's word; he can widen it.
 
-**Stock, read live.** GHL tracks stock per size (`trackInventory`, `availableQuantity`, `allowOutOfStockPurchases` on each price). `GET /products/{id}/price`, one call per product, cached five minutes for the shop screen and one minute before a purchase. A size is sold out when GHL tracks it, does not allow selling past zero, and has nothing left once the kiosk's own sales since that price was last changed in GHL (`updatedAt`) are taken off. Whether a tab invoice lowers GHL's count is **not verified**; the subtraction covers it either way and errs towards "sold out". A voided sale gives the size back. **A read that fails shows every size**, and `/health` says `shop.stock: "unreadable: …"`. Needs `products/prices.readonly` on the `BTT Check-In` integration, Johnny's to add; until then every size shows.
+**Stock, read live.** GHL tracks stock per size (`trackInventory`, `availableQuantity`, `allowOutOfStockPurchases` on each price). `GET /products/{id}/price`, one call per product, cached five minutes for the shop screen and one minute before a purchase. A size is sold out when GHL tracks it, does not allow selling past zero, and has nothing left once the kiosk's own sales since that price was last changed in GHL (`updatedAt`) are taken off. Whether a tab invoice lowers GHL's count is **not verified**; the subtraction covers it either way and errs towards "sold out". A voided sale gives the size back. **A read that fails shows every size**, and `/health` says `shop.stock: "unreadable: …"`. Needs `products/prices.readonly` on the `BTT Check-In` integration, Johnny's to add; until then every size shows. That scope is the one the HighLevel connector lists for this operation ("List Prices for a Product", 2026-12-08); not yet tried with the Worker's own token.
 
 **Charging.** A gi crosses `TAB_MIN_CENTS` on its own, so it is charged at the next `TAB_AUTO_HOUR` close-out, 8 PM that day, with the drinks on the same invoice. A wrong size or a change of mind: staff void the line on the Tab screen before 8 PM, or Charged at POS after.
 

@@ -49,5 +49,19 @@
       { "size": "L", "price_id": "6afe20ed06bcfd16a26138c4", "amount_cents": 4500 },
       { "size": "XL", "price_id": "6afe20ef06bcfd16a26139af", "amount_cents": 4500 }
     ]
+  },
+  "tshirt": {
+    "label": "BTT T-shirt",
+    "product_id": "6b1875b5d24b60ce62be968d",
+    "sizes": [
+      { "size": "YS", "price_id": "6b1875c9e19ccf7bdc8dd60b", "amount_cents": 3000 },
+      { "size": "YM", "price_id": "6b1875cae6ed397170230874", "amount_cents": 3000 },
+      { "size": "YL", "price_id": "6b1875ca407536739d43733f", "amount_cents": 3000 },
+      { "size": "YXL", "price_id": "6b1875cbe19ccf7bdc8dd668", "amount_cents": 3000 },
+      { "size": "S", "price_id": "6b1875cce19ccf7bdc8dd699", "amount_cents": 3000 },
+      { "size": "M", "price_id": "6b1875cdc34b351954d4f844", "amount_cents": 3000 },
+      { "size": "L", "price_id": "6b1875cee442760b378253df", "amount_cents": 3000 },
+      { "size": "XL", "price_id": "6b1875cfb82674fcb7b8feb2", "amount_cents": 3000 }
+    ]
   }
 }
